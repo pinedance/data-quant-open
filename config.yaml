@@ -220,7 +220,7 @@ sources:
       cycle: "M"
     - name: "통화량|M2"
       category: ["M2 상품별 구성내역(평잔, 계절조정계열)", "M2(평잔, 계절조정계열)"]
-      table_code: "101Y003"
+      table_code: "161Y005"
       item_code1: "BBHS00"
       cycle: "M"
     - name: "KOSDAQ|거래대금"
@@ -284,19 +284,19 @@ sources:
       item_code1: "A"
       cycle: "M"
     - name: "기업경기실사지수|수출전망"
-      category: ["기업경기실사지수(매출액가중 전망)", "제조업", "수출전망"]
+      category: ["기업경기조사(매출액가중 전망)", "제조업", "수출전망"]
       table_code: "512Y016"
       item_code1: "C0000"
       item_code2: "BM"
       cycle: "M"
     - name: "기업경기실사지수|업황전망"
-      category: ["기업경기실사지수(매출액가중 전망)", "전산업", "업황전망"]
+      category: ["기업경기조사(매출액가중 전망)", "전산업", "업황전망"]
       table_code: "512Y016"
       item_code1: "99988"
       item_code2: "BA"
       cycle: "M"
     - name: "기업경기실사지수|가동률전망"
-      category: ["기업경기실사지수(매출액가중 전망)", "제조업", "가동률전망"]
+      category: ["기업경기조사(매출액가중 전망)", "제조업", "가동률전망"]
       table_code: "512Y016"
       item_code1: "C0000"
       item_code2: "BK"
@@ -330,11 +330,11 @@ sources:
       cycle: "M"
     - name: "GDP|명목"
       category: ["경제활동별 GDP 및 GNI(계절조정, 명목, 분기)", "국내총생산(시장가격, GDP)"]
-      table_code: "200Y003"
+      table_code: "200Y103"
       item_code1: "1400"
       cycle: "Q"
     - name: "GNI|명목"
       category: ["경제활동별 GDP 및 GNI(계절조정, 명목, 분기)", "국민총소득(GNI)"]
-      table_code: "200Y003"
+      table_code: "200Y103"
       item_code1: "1600"
       cycle: "Q"

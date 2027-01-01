@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
 import pandas as pd
+import pytest
 
 from quant_data.collectors import indicators, prices
 from quant_data.config import DailyMarketSpec
 from quant_data.providers import yahoo
+from quant_data.providers.ecos import EcosApiError
 
 
 def test_normalize_prev_price_columns_strips_leading_a():
@@ -134,3 +136,73 @@ def test_collect_kr_monthly_macro_saves_monthly_when_quarterly_empty(tmp_path, m
     assert out_q is None
     df_m = pd.read_csv(out_m, sep="\t", index_col=0, header=0)
     assert df_m.shape == (2, 23)
+
+
+def test_collect_kr_monthly_macro_raises_on_ecos_auth_error(tmp_path, monkeypatch):
+    class _AuthFailEcos:
+        def get_statistic_search(self, **_kwargs):
+            raise EcosApiError("INFO-100", "인증키가 유효하지 않습니다.")
+
+    monkeypatch.setattr(indicators, "_require_ecos_client", lambda: _AuthFailEcos())
+    monkeypatch.setattr("quant_data.storage.io.get_output_root", lambda: tmp_path)
+
+    with pytest.raises(EcosApiError) as exc_info:
+        indicators.collect_kr_monthly_macro()
+
+    assert exc_info.value.is_auth_error is True
+
+
+def test_collect_kr_monthly_macro_quarterly_retry_skips_duplicate_close_q(tmp_path, monkeypatch):
+    quarterly_calls: list[str] = []
+
+    class _FakeEcos:
+        def get_statistic_search(
+            self,
+            table_code,
+            cycle,
+            start_date,
+            end_date,
+            item_code1,
+            item_code2=None,
+        ):
+            if cycle == "Q":
+                quarterly_calls.append(end_date)
+                if len(quarterly_calls) in (1, 3):
+                    return None
+                return pd.DataFrame({"시점": ["2026Q2", "2026Q3"], "값": [100.0, 101.0]})
+            return pd.DataFrame({"시점": ["202610", "202611"], "값": [1.0, 2.0]})
+
+    monkeypatch.setattr(indicators, "_require_ecos_client", lambda: _FakeEcos())
+    monkeypatch.setattr("quant_data.storage.io.get_output_root", lambda: tmp_path)
+
+    out_m, out_q = indicators.collect_kr_monthly_macro()
+
+    assert out_m.exists()
+    assert out_q is not None and out_q.exists()
+    # Two quarterly specs (GDP, GNI): each probes close_q once, then immediately steps back.
+    assert len(quarterly_calls) == 4
+    first_close_q = quarterly_calls[0]
+    expected_prev_q = indicators._step_back_quarter(first_close_q)
+    assert quarterly_calls == [first_close_q, expected_prev_q, first_close_q, expected_prev_q]
+    df_q = pd.read_csv(out_q, sep="\t", index_col=0, header=0)
+    assert list(df_q.columns) == ["GDP|명목", "GNI|명목"]
+
+
+def test_warn_stale_monthly_series_flags_discontinued_column(capsys):
+    df = pd.DataFrame(
+        {
+            "fresh": [1.0, 2.0, 3.0],
+            "lagging_ok": [1.0, 2.0, float("nan")],
+            "stale": [1.0, float("nan"), float("nan")],
+        },
+        index=pd.Index(["200409", "202610", "202701"]),
+    )
+
+    stale = indicators._warn_stale_monthly_series(df, max_lag_months=6)
+
+    captured = capsys.readouterr()
+    assert stale == ["stale"]
+    assert "stale" in captured.out
+    assert "200409" in captured.out
+    assert "fresh" not in captured.out
+    assert "lagging_ok" not in captured.out

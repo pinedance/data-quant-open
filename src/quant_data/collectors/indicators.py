@@ -10,7 +10,7 @@ import pandas as pd
 from quant_data.collectors.prices import fetch_price_series
 from quant_data.config import DailyMarketSpec, get_settings
 from quant_data.providers import gsheets, naver, yahoo
-from quant_data.providers.ecos import Ecos
+from quant_data.providers.ecos import Ecos, EcosApiError
 from quant_data.storage.dates import yyyymm2quarter
 from quant_data.storage.io import get_dataset_output_path, save_df_as_tsv
 
@@ -94,6 +94,11 @@ def collect_kr_daily_rates() -> Path:
                 item_code1=spec.item_code1,
                 item_code2=spec.item_code2,
             )
+        except EcosApiError as e:
+            if e.is_auth_error:
+                raise
+            print(f"!!! 데이터 수집 실패: {spec.name} — {e}")
+            continue
         except Exception as e:  # noqa: BLE001 - continue collecting remaining indicators
             print(f"!!! 데이터 수집 실패: {spec.name} — {e}")
             continue
@@ -150,6 +155,44 @@ def _step_back_quarter(year_q: str) -> str:
     return f"{year - 1}Q4"
 
 
+def _yyyymm_to_ordinal(period: object) -> int | None:
+    text = str(period).strip()
+    if len(text) == 6 and text.isdigit():
+        year = int(text[:4])
+        month = int(text[4:6])
+        if 1 <= month <= 12:
+            return year * 12 + month
+    return None
+
+
+def _warn_stale_monthly_series(df: pd.DataFrame, max_lag_months: int = 6) -> list[str]:
+    ordinals = [
+        (str(idx), ord_val) for idx in df.index if (ord_val := _yyyymm_to_ordinal(idx)) is not None
+    ]
+    if not ordinals:
+        return []
+
+    latest_period, latest_ord = max(ordinals, key=lambda item: item[1])
+    stale: list[str] = []
+    for col in df.columns:
+        last_valid = df[col].last_valid_index()
+        if last_valid is None:
+            print(f"⚠️  Stale monthly indicator '{col}': no valid values")
+            stale.append(str(col))
+            continue
+        col_ord = _yyyymm_to_ordinal(last_valid)
+        if col_ord is None:
+            continue
+        lag = latest_ord - col_ord
+        if lag > max_lag_months:
+            print(
+                f"⚠️  Stale monthly indicator '{col}': last value at {last_valid} "
+                f"({lag} months behind {latest_period})"
+            )
+            stale.append(str(col))
+    return stale
+
+
 def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
     settings = get_settings()
     api = _require_ecos_client()
@@ -184,11 +227,15 @@ def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
                     item_code1=spec.item_code1,
                     item_code2=spec.item_code2,
                 )
+            except EcosApiError as e:
+                if e.is_auth_error:
+                    raise
+                df = None
             except Exception:  # noqa: BLE001 - retry prior quarters when latest quarter is unpublished
                 df = None
 
             if df is None:
-                probe_q = close_q
+                probe_q = _step_back_quarter(close_q)
                 for _attempt in range(4):
                     try:
                         print(f"Checking BOK quarterly data for {spec.name} at {probe_q}...")
@@ -203,6 +250,10 @@ def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
                         if df is not None and not df.empty:
                             print(f"✓ Found published quarterly data at {probe_q} for {spec.name}")
                             break
+                    except EcosApiError as e:
+                        if e.is_auth_error:
+                            raise
+                        df = None
                     except Exception:  # noqa: BLE001 - step back to previous quarter
                         df = None
                     probe_q = _step_back_quarter(probe_q)
@@ -216,6 +267,11 @@ def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
                     item_code1=spec.item_code1,
                     item_code2=spec.item_code2,
                 )
+            except EcosApiError as e:
+                if e.is_auth_error:
+                    raise
+                print(f"!!! 데이터 수집 실패: {spec.name} — {e}")
+                continue
             except Exception as e:  # noqa: BLE001 - continue collecting remaining indicators
                 print(f"!!! 데이터 수집 실패: {spec.name} — {e}")
                 continue
@@ -232,6 +288,7 @@ def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
     df_m = pd.concat(list(data_m.values()), axis=1)
     df_m.columns = list(data_m.keys())
     df_m = df_m.astype("float64")
+    _warn_stale_monthly_series(df_m)
     output_m = get_dataset_output_path(settings.datasets.kr_monthly_macro.path)
     save_df_as_tsv(df_m, output_m)
 
