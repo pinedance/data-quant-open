@@ -52,7 +52,6 @@ class PathsConfig:
 @dataclass(frozen=True)
 class DatasetSpec:
     path: str
-    legacy_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,19 +99,9 @@ class DatasetsConfig:
 
 
 def resolve_dataset_path(source_dir: Path, spec: DatasetSpec) -> Path | None:
-    """Resolve dataset file under source_dir: canonical path first, then legacy_source fallback."""
+    """Resolve canonical dataset file under source_dir."""
     canonical = source_dir / spec.path
-    if canonical.exists():
-        return canonical
-    if spec.legacy_source:
-        legacy = source_dir / spec.legacy_source
-        if legacy.exists():
-            print(
-                f"ℹ️  Using legacy dataset path {spec.legacy_source} "
-                f"(canonical {spec.path} not found yet)"
-            )
-            return legacy
-    return None
+    return canonical if canonical.exists() else None
 
 
 @dataclass(frozen=True)
@@ -262,18 +251,7 @@ def _parse_dataset_spec(datasets_raw: dict[str, Any], key: str) -> DatasetSpec:
     path = _require_str(raw, "path", ctx)
     if Path(path).is_absolute() or ".." in Path(path).parts:
         raise ValueError(f"Dataset path must be relative without '..' at '{ctx}.path': {path}")
-    legacy_source_raw = raw.get("legacy_source")
-    legacy_source: str | None = None
-    if legacy_source_raw is not None:
-        if not isinstance(legacy_source_raw, str) or not legacy_source_raw.strip():
-            raise ValueError(f"Invalid optional string '{ctx}.legacy_source' in config.yaml")
-        if Path(legacy_source_raw).is_absolute() or ".." in Path(legacy_source_raw).parts:
-            raise ValueError(
-                f"Legacy source path must be relative without '..' at '{ctx}.legacy_source': "
-                f"{legacy_source_raw}"
-            )
-        legacy_source = legacy_source_raw
-    return DatasetSpec(path=path, legacy_source=legacy_source)
+    return DatasetSpec(path=path)
 
 
 def _parse_sheet_spec(raw: dict[str, Any], ctx: str) -> SheetSpec:

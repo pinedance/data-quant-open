@@ -158,31 +158,30 @@ def test_publish_legacy_surface_separates_v2_and_dist_with_valid_hrefs(tmp_path)
     assert not (paths.legacy / "listings/us/etf.html").exists()
 
 
-def test_dashboard_analyzer_loads_names_canonical_and_legacy(tmp_path, monkeypatch):
+def test_dashboard_analyzer_loads_names_from_canonical_listings(tmp_path, monkeypatch):
     real = get_settings()
     custom_paths = replace(real.paths, source=str(tmp_path))
     custom_settings = replace(real, base_dir=tmp_path, paths=custom_paths)
     monkeypatch.setattr("quant_data.analytics.dashboard.get_settings", lambda: custom_settings)
 
-    # Legacy only first
+    # Legacy paths alone are ignored after canonical migration
     kr_legacy = tmp_path / "KR/data/stocklist.json"
     kr_legacy.parent.mkdir(parents=True)
     kr_legacy.write_text(
         json.dumps({"Co": [{"cd": "A069500", "nm": "Legacy KR"}]}), encoding="utf-8"
     )
-    us_legacy = tmp_path / "US/data/stocklist.json"
-    us_legacy.parent.mkdir(parents=True)
-    us_legacy.write_text(json.dumps({"Co": [{"cd": "SPY", "nm": "Legacy US"}]}), encoding="utf-8")
-
     empty = pd.DataFrame()
-    analyzer_legacy = DashboardAnalyzer({}, empty, empty, empty, empty, empty, empty)
-    assert analyzer_legacy.names_dict == {"069500": "Legacy KR", "SPY": "Legacy US"}
+    analyzer_legacy_only = DashboardAnalyzer({}, empty, empty, empty, empty, empty, empty)
+    assert analyzer_legacy_only.names_dict == {}
 
-    # Canonical overrides legacy when present
+    # Canonical listings are loaded cleanly
     kr_canon = tmp_path / "listings/kr/securities.json"
     kr_canon.parent.mkdir(parents=True)
     kr_canon.write_text(
         json.dumps({"Co": [{"cd": "A069500", "nm": "Canonical KR"}]}), encoding="utf-8"
     )
+    us_canon = tmp_path / "listings/us/etf.json"
+    us_canon.parent.mkdir(parents=True)
+    us_canon.write_text(json.dumps({"Co": [{"cd": "SPY", "nm": "Canonical US"}]}), encoding="utf-8")
     analyzer_canon = DashboardAnalyzer({}, empty, empty, empty, empty, empty, empty)
-    assert analyzer_canon.names_dict == {"069500": "Canonical KR", "SPY": "Legacy US"}
+    assert analyzer_canon.names_dict == {"069500": "Canonical KR", "SPY": "Canonical US"}

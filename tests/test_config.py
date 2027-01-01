@@ -4,18 +4,18 @@ from quant_data.config import DatasetSpec, get_settings, load_settings, resolve_
 
 _MINIMAL_DATASETS_YAML = """
 datasets:
-  kr_listings: {path: listings/kr/securities.json, legacy_source: KR/data/stocklist.json}
-  us_listings: {path: listings/us/etf.json, legacy_source: US/data/stocklist.json}
-  trading_days: {path: stats/market/trading-days.json, legacy_source: data/misc.json}
-  kr_daily_prices: {path: equities/kr/price/daily/close.tsv, legacy_source: KR/stocks/price/D/raw.tsv}
-  kr_daily_recent_prices: {path: equities/kr/price/daily/recent.tsv, legacy_source: KR/stocks/price/D/raw-nv.tsv}
-  us_daily_prices: {path: equities/us/price/daily/close.tsv, legacy_source: US/stocks/price/D/raw.tsv}
-  global_daily_markets: {path: macro/global/markets/daily/close.tsv, legacy_source: KR/economy/D/markets.tsv}
-  kr_daily_rates: {path: macro/kr/rates/daily/yields.tsv, legacy_source: KR/economy/D/ECOS.tsv}
-  kr_monthly_macro: {path: macro/kr/indicators/monthly/core.tsv, legacy_source: KR/economy/M/ECOS.tsv}
-  kr_quarterly_macro: {path: macro/kr/indicators/quarterly/core.tsv, legacy_source: KR/economy/Q/ECOS.tsv}
-  kr_monthly_exports: {path: macro/kr/exports/monthly/daily-avg.tsv, legacy_source: KR/economy/M/average-daily-exports.tsv}
-  us_daily_fx: {path: macro/us/fx/daily/rates.tsv, legacy_source: US/economy/D/data.tsv}
+  kr_listings: {path: listings/kr/securities.json}
+  us_listings: {path: listings/us/etf.json}
+  trading_days: {path: stats/market/trading-days.json}
+  kr_daily_prices: {path: equities/kr/price/daily/close.tsv}
+  kr_daily_recent_prices: {path: equities/kr/price/daily/recent.tsv}
+  us_daily_prices: {path: equities/us/price/daily/close.tsv}
+  global_daily_markets: {path: macro/global/markets/daily/close.tsv}
+  kr_daily_rates: {path: macro/kr/rates/daily/yields.tsv}
+  kr_monthly_macro: {path: macro/kr/indicators/monthly/core.tsv}
+  kr_quarterly_macro: {path: macro/kr/indicators/quarterly/core.tsv}
+  kr_monthly_exports: {path: macro/kr/exports/monthly/daily-avg.tsv}
+  us_daily_fx: {path: macro/us/fx/daily/rates.tsv}
 """
 
 
@@ -39,17 +39,14 @@ def test_load_real_config_yaml():
     assert {item.name for item in q_items} == {"GDP|명목", "GNI|명목"}
 
 
-def test_resolve_dataset_path_canonical_and_fallback(tmp_path):
-    spec = DatasetSpec(
-        path="equities/kr/price/daily/close.tsv",
-        legacy_source="KR/stocks/price/D/raw.tsv",
-    )
+def test_resolve_dataset_path_canonical_only(tmp_path):
+    spec = DatasetSpec(path="equities/kr/price/daily/close.tsv")
     assert resolve_dataset_path(tmp_path, spec) is None
 
     legacy_file = tmp_path / "KR/stocks/price/D/raw.tsv"
     legacy_file.parent.mkdir(parents=True)
     legacy_file.write_text("legacy", encoding="utf-8")
-    assert resolve_dataset_path(tmp_path, spec) == legacy_file
+    assert resolve_dataset_path(tmp_path, spec) is None
 
     canonical_file = tmp_path / "equities/kr/price/daily/close.tsv"
     canonical_file.parent.mkdir(parents=True)
