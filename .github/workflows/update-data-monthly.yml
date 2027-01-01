@@ -40,11 +40,10 @@ jobs:
     - name: Install dependencies
       run: uv sync
 
-    - name: Get Data From ECOS
+    - name: Collect Monthly Indicators
       env:
         ECOS_KEY: ${{ secrets.ECOS_KEY }}
-      run: |
-        uv run scripts/get_kr_data_ecos_monthly.py
+      run: uv run app collect indicators --scope monthly
 
     - name: Commit and push changes
       run: |

@@ -39,25 +39,20 @@ jobs:
     - name: Install dependencies
       run: uv sync
 
-    - name: Get Company List
-      run: uv run scripts/get_kr_data_lists.py
+    - name: Collect Listings
+      run: uv run app collect listings
 
-    - name: Get US ETF Name List
-      run: uv run scripts/get_us_data_lists.py
-
-    - name: Get ETF Price KR
+    - name: Collect KR Prices
       env:
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      run: |
-        uv run scripts/get_kr_price_krx.py
-        uv run scripts/get_kr_price_nv.py
+      run: uv run app collect prices --market kr --include-recent
 
-    - name: Get ETF Price US
+    - name: Collect US Prices
       env:
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      run: uv run scripts/get_us_price_yh.py
+      run: uv run app collect prices --market us
 
     - name: Commit and push changes
       run: |

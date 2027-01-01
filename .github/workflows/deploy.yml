@@ -41,7 +41,7 @@ jobs:
       run: uv sync
 
     - name: Build site with Jinja2
-      run: uv run build.py
+      run: uv run app build site
       env:
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -52,7 +52,7 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:
-        path: './public'
+        path: './_public'
 
     - name: Deploy to GitHub Pages
       id: deployment
