@@ -1,17 +1,19 @@
-# Adapted from PublicDataReader ECOS client (Feb 2025 API fix: avoid duplicating params in URL).
+# Adapted from PublicDataReader ECOS client (path-only REST parameters over HTTPS).
 # REF: https://github.com/WooilJeong/PublicDataReader/blob/main/PublicDataReader/ecos/ecos.py
 from __future__ import annotations
 
+import time
+
 import pandas as pd
 import requests
-import urllib3
-from urllib3.exceptions import InsecureRequestWarning
-
-urllib3.disable_warnings(InsecureRequestWarning)
 
 _ECOS_PAGE_START = "1"
 _ECOS_PAGE_END = "99999"
 _ECOS_KEY_STATS_LIMIT = "100"
+
+_ECOS_NO_DATA_CODE = "INFO-200"
+_ECOS_AUTH_ERROR_CODE = "INFO-100"
+_ECOS_TRANSIENT_CODES = frozenset({"ERROR-500", "ERROR-600", "ERROR-601", "ERROR-602"})
 
 _TRANSLATE_DICT: dict[str, str] = {
     "P_STAT_CODE": "상위통계표코드",
@@ -53,40 +55,108 @@ _TRANSLATE_DICT: dict[str, str] = {
 }
 
 
+class EcosApiError(RuntimeError):
+    """Error raised when the ECOS Open API returns a non-empty error or fails transport."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        self.message = message
+        super().__init__(f"ECOS API error [{code}]: {message}")
+
+    @property
+    def is_auth_error(self) -> bool:
+        return self.code == _ECOS_AUTH_ERROR_CODE
+
+
 class Ecos:
     """Bank of Korea ECOS Open API client."""
 
-    def __init__(self, service_key: str) -> None:
+    def __init__(
+        self,
+        service_key: str,
+        *,
+        timeout: float = 15.0,
+        max_retries: int = 2,
+        retry_backoff: float = 1.0,
+    ) -> None:
         if not service_key or not service_key.strip():
             raise ValueError("ECOS service_key must be a non-empty string.")
-        self.service_key = service_key
-        self.base_url = "http://ecos.bok.or.kr/api"
+        self.service_key = service_key.strip()
+        self.base_url = "https://ecos.bok.or.kr/api"
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.retry_backoff = retry_backoff
         self.session = requests.Session()
+
+    def _redact(self, text: str) -> str:
+        return text.replace(self.service_key, "***")
 
     def _fetch_rows(
         self,
         params: dict[str, str],
         root_key: str,
         *,
-        pass_params: bool = True,
         translate: bool = True,
     ) -> pd.DataFrame | None:
-        query_params = "/".join(params.values())
-        url = f"{self.base_url}/{query_params}"
-        if pass_params:
-            res = self.session.get(url, params=params, verify=False, timeout=10)
-        else:
-            res = self.session.get(url, verify=False, timeout=10)
-        res.raise_for_status()
-        res_json = res.json()
-        result_meta = res_json.get("RESULT")
-        if result_meta and result_meta.get("MESSAGE"):
-            print(result_meta.get("MESSAGE"))
-            return None
-        df = pd.DataFrame(res_json[root_key]["row"])
-        if translate:
-            df = self.translate(df)
-        return df
+        segments = [value for value in params.values() if value != ""]
+        url = f"{self.base_url}/{'/'.join(segments)}"
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                res = self.session.get(url, timeout=self.timeout)
+                res.raise_for_status()
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                if attempt < self.max_retries:
+                    time.sleep(self.retry_backoff * (attempt + 1))
+                    continue
+                raise EcosApiError("REQUEST_ERROR", self._redact(str(exc))) from None
+            except requests.RequestException as exc:
+                raise EcosApiError("REQUEST_ERROR", self._redact(str(exc))) from None
+
+            try:
+                res_json = res.json()
+            except ValueError as exc:
+                raise EcosApiError(
+                    "INVALID_RESPONSE",
+                    f"Non-JSON response from ECOS: {self._redact(str(exc))}",
+                ) from None
+
+            if not isinstance(res_json, dict):
+                raise EcosApiError("INVALID_RESPONSE", "Expected JSON object from ECOS.")
+
+            result_meta = res_json.get("RESULT")
+            if isinstance(result_meta, dict) and result_meta.get("MESSAGE"):
+                code = str(result_meta.get("CODE", "UNKNOWN"))
+                message = self._redact(str(result_meta.get("MESSAGE", "")))
+                if code == _ECOS_NO_DATA_CODE:
+                    print(f"ECOS [{code}]: {message}")
+                    return None
+                if code in _ECOS_TRANSIENT_CODES and attempt < self.max_retries:
+                    time.sleep(self.retry_backoff * (attempt + 1))
+                    continue
+                raise EcosApiError(code, message)
+
+            payload = res_json.get(root_key)
+            if not isinstance(payload, dict) or "row" not in payload:
+                raise EcosApiError(
+                    "INVALID_RESPONSE",
+                    f"Missing '{root_key}.row' in ECOS response.",
+                )
+
+            rows = payload["row"]
+            total_count = payload.get("list_total_count")
+            if isinstance(total_count, int) and total_count > len(rows):
+                print(
+                    f"⚠️  ECOS response truncated for {root_key}: "
+                    f"received {len(rows)}/{total_count} rows."
+                )
+
+            df = pd.DataFrame(rows)
+            if translate:
+                df = self.translate(df)
+            return df
+
+        raise EcosApiError("REQUEST_ERROR", "ECOS request failed after retries.")
 
     def get_statistic_table_list(
         self, table_code: str | None = None, translate: bool = True
@@ -156,7 +226,7 @@ class Ecos:
             "통계항목코드3": "?" if item_code3 is None else item_code3,
             "통계항목코드4": "?" if item_code4 is None else item_code4,
         }
-        return self._fetch_rows(params, "StatisticSearch", pass_params=False, translate=translate)
+        return self._fetch_rows(params, "StatisticSearch", translate=translate)
 
     def get_key_statistic_list(self, translate: bool = True) -> pd.DataFrame | None:
         params = {
