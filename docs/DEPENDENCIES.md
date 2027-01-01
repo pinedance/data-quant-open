@@ -7,47 +7,56 @@
 ## 설치 방법
 
 ```bash
-# uv를 사용한 의존성 설치
+# uv를 사용한 의존성 설치 (dev dependency group 포함)
 uv sync
 
-# 개발 의존성 포함 설치
-uv sync --all-extras
+# 선택적 노트북/포매터 추가 설치
+uv sync --extra dev
 ```
 
 ## 의존성 목록
 
 ### 데이터 수집
-- **finance-datareader** (>=0.9.50): 한국 금융 데이터 수집
-- **yfinance** (>=0.2.59): Yahoo Finance 데이터 수집
-- **requests** (>=2.31.0): HTTP 요청
+- **finance-datareader** (`>=0.9.211`): 한국 금융 데이터 수집
+- **yfinance** (`>=0.2.59`): Yahoo Finance 데이터 수집
+- **requests** (`>=2.31.0`): HTTP 요청
 
 ### 데이터 처리
-- **pandas** (>=2.0.0): 데이터 분석 및 처리
-- **numpy** (>=1.24.0): 수치 연산
+- **pandas** (`>=2.0.0`): 데이터 분석 및 처리
+- **numpy** (`>=1.24.0`): 수치 연산
+- **scipy** (`>=1.10.0`): 통계 분포 피팅 (T-Sigma 계산)
 
 ### 웹 스크래핑
-- **beautifulsoup4** (>=4.12.0): HTML 파싱
-- **lxml** (>=4.9.0): BeautifulSoup용 파서
+- **beautifulsoup4** (`>=4.12.0`): HTML 파싱
+- **lxml** (`>=4.9.0`): BeautifulSoup용 파서
 
 ### 템플릿 & 설정
-- **jinja2** (>=3.1.2): HTML 템플릿 엔진
-- **pyyaml** (>=6.0.1): YAML 설정 파일 파싱
+- **jinja2** (`>=3.1.2`): HTML 템플릿 엔진
+- **pyyaml** (`>=6.0.1`): YAML 설정 파일 파싱
 
 ### 유틸리티
-- **python-dotenv** (>=1.0.0): 환경변수 관리
-- **tqdm** (>=4.66.0): 진행률 표시
+- **python-dotenv** (`>=1.0.0`): 환경변수 관리
+- **tqdm** (`>=4.66.0`): 진행률 표시
 
 ### 시각화 (선택)
-- **plotly** (>=5.18.0): 인터랙티브 차트 (향후 사용 예정)
+- **plotly** (`>=5.18.0`): 인터랙티브 차트
 
 ## 개발 의존성
 
+### 기본 검증 도구 (`[dependency-groups] dev`)
+`uv sync` 실행 시 자동 설치됩니다.
+
+- **pytest** (`>=9.2.0`): 단위·통합 테스트
+- **ruff** (`>=0.17.8`): 린트 및 포매팅
+- **pyright** (`>=1.1.414`): 정적 타입 검사
+
+### 선택 도구 (`[project.optional-dependencies] dev`)
 ```bash
 uv sync --extra dev
 ```
 
-- **jupyter** (>=1.0.0): 노트북 환경
-- **autopep8** (>=2.0.2): 코드 포매팅
+- **jupyter** (`>=1.0.0`): 노트북 환경
+- **autopep8** (`>=2.0.2`): 레거시 코드 포매팅
 
 ## 의존성 업데이트
 
@@ -63,9 +72,9 @@ uv sync --upgrade-package pandas
 
 새로운 라이브러리를 추가할 때:
 
-1. `pyproject.toml`의 `dependencies`에 추가
+1. `pyproject.toml`의 `dependencies`에 추가 (또는 `uv add <pkg>`)
 2. `uv sync` 실행
-3. 정상 동작 확인 후 커밋
+3. 검증 통과 확인 후 커밋
 
 ## 버전 고정
 
