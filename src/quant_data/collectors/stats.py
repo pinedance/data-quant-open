@@ -7,7 +7,7 @@ import pandas as pd
 from quant_data.collectors.prices import fetch_price_series
 from quant_data.config import get_settings
 from quant_data.storage.dates import to_timestamp
-from quant_data.storage.io import get_output_path, save_json
+from quant_data.storage.io import get_dataset_output_path, save_json
 
 
 def count_days_per_week(sr: pd.Series, years: int, weeks_per_year: int = 52) -> float:
@@ -43,6 +43,6 @@ def collect_trading_days() -> Path:
     ]
     print(payload)
 
-    output_path = get_output_path("data", "misc.json")
+    output_path = get_dataset_output_path(get_settings().datasets.trading_days.path)
     save_json(payload, output_path, indent=None)
     return output_path

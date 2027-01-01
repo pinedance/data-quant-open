@@ -17,32 +17,102 @@ EcosCycle = Literal["D", "M", "Q"]
 @dataclass(frozen=True)
 class ResolvedPaths:
     templates: Path
-    data: Path
     source: Path
     output: Path
-    output_subdir: str
+    v2_subdir: str
+    legacy_subdir: str
 
     @property
-    def dist(self) -> Path:
-        return self.output / self.output_subdir
+    def v2(self) -> Path:
+        return self.output / self.v2_subdir
+
+    @property
+    def legacy(self) -> Path:
+        return self.output / self.legacy_subdir
 
 
 @dataclass(frozen=True)
 class PathsConfig:
     templates: str
-    data: str
     source: str
     output: str
-    output_subdir: str
+    v2_subdir: str
+    legacy_subdir: str
 
     def resolve(self, base_dir: Path) -> ResolvedPaths:
         return ResolvedPaths(
             templates=base_dir / self.templates,
-            data=base_dir / self.data,
             source=base_dir / self.source,
             output=base_dir / self.output,
-            output_subdir=self.output_subdir,
+            v2_subdir=self.v2_subdir,
+            legacy_subdir=self.legacy_subdir,
         )
+
+
+@dataclass(frozen=True)
+class DatasetSpec:
+    path: str
+    legacy_source: str | None = None
+
+
+@dataclass(frozen=True)
+class DatasetsConfig:
+    kr_listings: DatasetSpec
+    us_listings: DatasetSpec
+    trading_days: DatasetSpec
+    kr_daily_prices: DatasetSpec
+    kr_daily_recent_prices: DatasetSpec
+    us_daily_prices: DatasetSpec
+    global_daily_markets: DatasetSpec
+    kr_daily_rates: DatasetSpec
+    kr_monthly_macro: DatasetSpec
+    kr_quarterly_macro: DatasetSpec
+    kr_monthly_exports: DatasetSpec
+    us_daily_fx: DatasetSpec
+
+    def all_datasets(self) -> tuple[tuple[str, DatasetSpec], ...]:
+        return (
+            ("kr_listings", self.kr_listings),
+            ("us_listings", self.us_listings),
+            ("trading_days", self.trading_days),
+            ("kr_daily_prices", self.kr_daily_prices),
+            ("kr_daily_recent_prices", self.kr_daily_recent_prices),
+            ("us_daily_prices", self.us_daily_prices),
+            ("global_daily_markets", self.global_daily_markets),
+            ("kr_daily_rates", self.kr_daily_rates),
+            ("kr_monthly_macro", self.kr_monthly_macro),
+            ("kr_quarterly_macro", self.kr_quarterly_macro),
+            ("kr_monthly_exports", self.kr_monthly_exports),
+            ("us_daily_fx", self.us_daily_fx),
+        )
+
+    def tsv_datasets(self) -> tuple[tuple[str, DatasetSpec], ...]:
+        return tuple(
+            (name, spec) for name, spec in self.all_datasets() if spec.path.endswith(".tsv")
+        )
+
+    def find_by_path(self, rel_path: str) -> DatasetSpec | None:
+        normalized = rel_path.replace("\\", "/")
+        for _name, spec in self.all_datasets():
+            if spec.path == normalized:
+                return spec
+        return None
+
+
+def resolve_dataset_path(source_dir: Path, spec: DatasetSpec) -> Path | None:
+    """Resolve dataset file under source_dir: canonical path first, then legacy_source fallback."""
+    canonical = source_dir / spec.path
+    if canonical.exists():
+        return canonical
+    if spec.legacy_source:
+        legacy = source_dir / spec.legacy_source
+        if legacy.exists():
+            print(
+                f"ℹ️  Using legacy dataset path {spec.legacy_source} "
+                f"(canonical {spec.path} not found yet)"
+            )
+            return legacy
+    return None
 
 
 @dataclass(frozen=True)
@@ -145,6 +215,7 @@ class SourcesConfig:
 class Settings:
     base_dir: Path
     paths: PathsConfig
+    datasets: DatasetsConfig
     pages: tuple[PageConfig, ...]
     site: SiteConfig
     analytics: AnalyticsConfig
@@ -183,6 +254,26 @@ def _require_float(parent: dict[str, Any], key: str, ctx: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"Missing or invalid float '{ctx}.{key}' in config.yaml")
     return float(value)
+
+
+def _parse_dataset_spec(datasets_raw: dict[str, Any], key: str) -> DatasetSpec:
+    ctx = f"datasets.{key}"
+    raw = _require_mapping(datasets_raw, key, "datasets")
+    path = _require_str(raw, "path", ctx)
+    if Path(path).is_absolute() or ".." in Path(path).parts:
+        raise ValueError(f"Dataset path must be relative without '..' at '{ctx}.path': {path}")
+    legacy_source_raw = raw.get("legacy_source")
+    legacy_source: str | None = None
+    if legacy_source_raw is not None:
+        if not isinstance(legacy_source_raw, str) or not legacy_source_raw.strip():
+            raise ValueError(f"Invalid optional string '{ctx}.legacy_source' in config.yaml")
+        if Path(legacy_source_raw).is_absolute() or ".." in Path(legacy_source_raw).parts:
+            raise ValueError(
+                f"Legacy source path must be relative without '..' at '{ctx}.legacy_source': "
+                f"{legacy_source_raw}"
+            )
+        legacy_source = legacy_source_raw
+    return DatasetSpec(path=path, legacy_source=legacy_source)
 
 
 def _parse_sheet_spec(raw: dict[str, Any], ctx: str) -> SheetSpec:
@@ -247,10 +338,26 @@ def load_settings(config_path: Path | None = None) -> Settings:
     paths_raw = _require_mapping(raw, "paths", "root")
     paths = PathsConfig(
         templates=_require_str(paths_raw, "templates", "paths"),
-        data=_require_str(paths_raw, "data", "paths"),
         source=_require_str(paths_raw, "source", "paths"),
         output=_require_str(paths_raw, "output", "paths"),
-        output_subdir=_require_str(paths_raw, "output_subdir", "paths"),
+        v2_subdir=_require_str(paths_raw, "v2_subdir", "paths"),
+        legacy_subdir=_require_str(paths_raw, "legacy_subdir", "paths"),
+    )
+
+    datasets_raw = _require_mapping(raw, "datasets", "root")
+    datasets = DatasetsConfig(
+        kr_listings=_parse_dataset_spec(datasets_raw, "kr_listings"),
+        us_listings=_parse_dataset_spec(datasets_raw, "us_listings"),
+        trading_days=_parse_dataset_spec(datasets_raw, "trading_days"),
+        kr_daily_prices=_parse_dataset_spec(datasets_raw, "kr_daily_prices"),
+        kr_daily_recent_prices=_parse_dataset_spec(datasets_raw, "kr_daily_recent_prices"),
+        us_daily_prices=_parse_dataset_spec(datasets_raw, "us_daily_prices"),
+        global_daily_markets=_parse_dataset_spec(datasets_raw, "global_daily_markets"),
+        kr_daily_rates=_parse_dataset_spec(datasets_raw, "kr_daily_rates"),
+        kr_monthly_macro=_parse_dataset_spec(datasets_raw, "kr_monthly_macro"),
+        kr_quarterly_macro=_parse_dataset_spec(datasets_raw, "kr_quarterly_macro"),
+        kr_monthly_exports=_parse_dataset_spec(datasets_raw, "kr_monthly_exports"),
+        us_daily_fx=_parse_dataset_spec(datasets_raw, "us_daily_fx"),
     )
 
     pages_raw = _require_list(raw, "pages", "root")
@@ -363,6 +470,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
     return Settings(
         base_dir=path.resolve().parent,
         paths=paths,
+        datasets=datasets,
         pages=tuple(pages),
         site=site,
         analytics=analytics,

@@ -7,7 +7,7 @@ import requests
 
 from quant_data.config import get_settings
 from quant_data.providers import gsheets, krx, naver, yahoo
-from quant_data.storage.io import get_output_path, save_json
+from quant_data.storage.io import get_dataset_output_path, save_json
 
 MarketScope = Literal["kr", "us", "all"]
 
@@ -55,7 +55,9 @@ def collect_kr_listings(output_root: Path | None = None) -> Path:
         )
 
     stock_items.sort(key=lambda item: item["cd"])
-    output_path = get_output_path("KR/data", "stocklist.json", output_root=output_root)
+    output_path = get_dataset_output_path(
+        get_settings().datasets.kr_listings.path, output_root=output_root
+    )
     save_json({"Co": stock_items}, output_path, indent=2)
     print(f"✓ Integrated KR stocklist saved to {output_path} (Total: {len(stock_items)})")
     return output_path
@@ -73,7 +75,9 @@ def collect_us_listings(output_root: Path | None = None) -> Path:
         name = yahoo.fetch_ticker_name(ticker)
         stock_list.append({"cd": ticker, "nm": name, "gb": "US"})
 
-    output_path = get_output_path("US/data", "stocklist.json", output_root=output_root)
+    output_path = get_dataset_output_path(
+        get_settings().datasets.us_listings.path, output_root=output_root
+    )
     save_json({"Co": stock_list}, output_path, indent=2)
     print(f"✓ US stocklist saved to {output_path}")
     return output_path

@@ -12,7 +12,7 @@ from quant_data.config import DailyMarketSpec, get_settings
 from quant_data.providers import gsheets, naver, yahoo
 from quant_data.providers.ecos import Ecos
 from quant_data.storage.dates import yyyymm2quarter
-from quant_data.storage.io import get_output_path, save_df_as_tsv
+from quant_data.storage.io import get_dataset_output_path, save_df_as_tsv
 
 IndicatorScope = Literal[
     "daily",
@@ -61,7 +61,7 @@ def collect_daily_markets() -> Path:
     df_d.index.name = "localDate"
     df_d = df_d.sort_index().astype("float64")
 
-    output_path = get_output_path("KR/economy/D", "markets.tsv")
+    output_path = get_dataset_output_path(get_settings().datasets.global_daily_markets.path)
     save_df_as_tsv(df_d, output_path)
     print("Successfully completed daily market indicators update.")
     return output_path
@@ -110,7 +110,7 @@ def collect_kr_daily_rates() -> Path:
     df_d.columns = list(collected.keys())
     df_d = df_d.astype("float64")
 
-    output_path = get_output_path("KR/economy/D", "ECOS.tsv")
+    output_path = get_dataset_output_path(settings.datasets.kr_daily_rates.path)
     save_df_as_tsv(df_d, output_path)
     return output_path
 
@@ -137,7 +137,7 @@ def collect_us_daily_fx() -> Path:
     fx_df.columns = tickers
     fx_df = fx_df.astype("float64")
 
-    output_path = get_output_path("US/economy/D", "data.tsv")
+    output_path = get_dataset_output_path(settings.datasets.us_daily_fx.path)
     save_df_as_tsv(fx_df, output_path)
     return output_path
 
@@ -150,7 +150,7 @@ def _step_back_quarter(year_q: str) -> str:
     return f"{year - 1}Q4"
 
 
-def collect_kr_monthly_macro() -> tuple[Path, Path]:
+def collect_kr_monthly_macro() -> tuple[Path, Path | None]:
     settings = get_settings()
     api = _require_ecos_client()
     print("ECOS API module is Ready.")
@@ -228,19 +228,21 @@ def collect_kr_monthly_macro() -> tuple[Path, Path]:
 
     if not data_m:
         raise RuntimeError("No monthly macro data downloaded from ECOS API.")
-    if not data_q:
-        raise RuntimeError("No quarterly macro data downloaded from ECOS API.")
 
     df_m = pd.concat(list(data_m.values()), axis=1)
     df_m.columns = list(data_m.keys())
     df_m = df_m.astype("float64")
-    output_m = get_output_path("KR/economy/M", "ECOS.tsv")
+    output_m = get_dataset_output_path(settings.datasets.kr_monthly_macro.path)
     save_df_as_tsv(df_m, output_m)
+
+    if not data_q:
+        print("⚠️  No quarterly macro data downloaded from ECOS API; skipping quarterly output.")
+        return output_m, None
 
     df_q = pd.concat(list(data_q.values()), axis=1)
     df_q.columns = list(data_q.keys())
     df_q = df_q.astype("float64")
-    output_q = get_output_path("KR/economy/Q", "ECOS.tsv")
+    output_q = get_dataset_output_path(settings.datasets.kr_quarterly_macro.path)
     save_df_as_tsv(df_q, output_q)
 
     return output_m, output_q
@@ -250,7 +252,7 @@ def collect_kr_monthly_exports() -> Path:
     spec = get_settings().sources.ticker_sheets.kr_monthly_exports
     req_df = gsheets.fetch_sheet_table(spec)
     print(req_df.head())
-    output_path = get_output_path("KR/economy/M", "average-daily-exports.tsv")
+    output_path = get_dataset_output_path(get_settings().datasets.kr_monthly_exports.path)
     save_df_as_tsv(req_df, output_path)
     return output_path
 
@@ -264,7 +266,7 @@ def collect_indicators(scope: IndicatorScope = "all") -> list[Path]:
     if scope in ("kr-rates", "daily", "all"):
         outputs.append(collect_kr_daily_rates())
     if scope in ("kr-macro", "monthly", "all"):
-        outputs.extend(collect_kr_monthly_macro())
+        outputs.extend(path for path in collect_kr_monthly_macro() if path is not None)
     if scope in ("kr-exports", "monthly", "all"):
         outputs.append(collect_kr_monthly_exports())
     return outputs

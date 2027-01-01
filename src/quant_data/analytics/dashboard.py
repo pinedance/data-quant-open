@@ -20,7 +20,7 @@ from quant_data.analytics.metrics import (
 )
 from quant_data.analytics.metrics import calculate_ema_crossovers as metrics_ema_crossovers
 from quant_data.analytics.metrics import calculate_macd_z as metrics_macd_z
-from quant_data.config import get_settings
+from quant_data.config import get_settings, resolve_dataset_path
 from quant_data.storage.dates import to_timestamp
 
 
@@ -97,10 +97,11 @@ class DashboardAnalyzer:
 
     def _load_names(self) -> dict[str, str]:
         names: dict[str, str] = {}
-        source_dir = get_settings().paths.resolve(get_settings().base_dir).source
+        settings = get_settings()
+        source_dir = settings.paths.resolve(settings.base_dir).source
 
-        kr_path = source_dir / "KR/data/stocklist.json"
-        if kr_path.exists():
+        kr_path = resolve_dataset_path(source_dir, settings.datasets.kr_listings)
+        if kr_path is not None:
             try:
                 with kr_path.open("r", encoding="utf-8-sig") as f:
                     data = json.load(f)
@@ -112,8 +113,8 @@ class DashboardAnalyzer:
             except Exception as e:  # noqa: BLE001 - optional metadata load falls back to tickers
                 print(f"Error loading KR stocklist: {e}")
 
-        us_path = source_dir / "US/data/stocklist.json"
-        if us_path.exists():
+        us_path = resolve_dataset_path(source_dir, settings.datasets.us_listings)
+        if us_path is not None:
             try:
                 with us_path.open("r", encoding="utf-8") as f:
                     data = json.load(f)

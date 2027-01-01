@@ -2,15 +2,53 @@
 
 paths:
   templates: templates
-  data: output/data
   source: output
   output: _public
-  output_subdir: dist
+  v2_subdir: v2
+  legacy_subdir: dist
+
+datasets:
+  kr_listings:
+    path: listings/kr/securities.json
+    legacy_source: KR/data/stocklist.json
+  us_listings:
+    path: listings/us/etf.json
+    legacy_source: US/data/stocklist.json
+  trading_days:
+    path: stats/market/trading-days.json
+    legacy_source: data/misc.json
+  kr_daily_prices:
+    path: equities/kr/price/daily/close.tsv
+    legacy_source: KR/stocks/price/D/raw.tsv
+  kr_daily_recent_prices:
+    path: equities/kr/price/daily/recent.tsv
+    legacy_source: KR/stocks/price/D/raw-nv.tsv
+  us_daily_prices:
+    path: equities/us/price/daily/close.tsv
+    legacy_source: US/stocks/price/D/raw.tsv
+  global_daily_markets:
+    path: macro/global/markets/daily/close.tsv
+    legacy_source: KR/economy/D/markets.tsv
+  kr_daily_rates:
+    path: macro/kr/rates/daily/yields.tsv
+    legacy_source: KR/economy/D/ECOS.tsv
+  kr_monthly_macro:
+    path: macro/kr/indicators/monthly/core.tsv
+    legacy_source: KR/economy/M/ECOS.tsv
+  kr_quarterly_macro:
+    path: macro/kr/indicators/quarterly/core.tsv
+    legacy_source: KR/economy/Q/ECOS.tsv
+  kr_monthly_exports:
+    path: macro/kr/exports/monthly/daily-avg.tsv
+    legacy_source: KR/economy/M/average-daily-exports.tsv
+  us_daily_fx:
+    path: macro/us/fx/daily/rates.tsv
+    legacy_source: US/economy/D/data.tsv
 
 pages:
-  - name: CompanyList
-    title: "Company List Table"
-    data_file: ../KR/data/stocklist.json
+  - name: listings/kr/securities
+    title: "KR Listed Securities"
+    data_file: listings/kr/securities.json
     data_key: Co
     template: table
     columns:
@@ -21,9 +59,22 @@ pages:
       - key: gb
         label: GROUP
 
-  - name: misc
-    title: "Miscellaneous Data Table"
-    data_file: misc.json
+  - name: listings/us/etf
+    title: "US Listed ETFs"
+    data_file: listings/us/etf.json
+    data_key: Co
+    template: table
+    columns:
+      - key: cd
+        label: TICKER
+      - key: nm
+        label: NAME
+      - key: gb
+        label: GROUP
+
+  - name: stats/market/trading-days
+    title: "Trading Days Statistics"
+    data_file: stats/market/trading-days.json
     template: table
     columns:
       - key: key
@@ -31,21 +82,21 @@ pages:
       - key: value
         label: Value
 
-  - name: US/dashboard
+  - name: dashboards/us/overview
     title: "US Market Status Today"
-    data_file: US/dashboard.json
+    data_file: dashboards/us/overview.json
     template: dashboard
     region: US
 
-  - name: KR/dashboard
+  - name: dashboards/kr/overview
     title: "KR Market Status Today"
-    data_file: KR/dashboard.json
+    data_file: dashboards/kr/overview.json
     template: dashboard
     region: KR
 
-  - name: US/market-regime
+  - name: dashboards/us/market-regime
     title: "US Market Regime (TIP Average Momentum)"
-    data_file: US/market-regime.json
+    data_file: dashboards/us/market-regime.json
     template: market_regime
     region: US
 

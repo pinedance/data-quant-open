@@ -14,12 +14,12 @@ def get_output_root() -> Path:
     return settings.paths.resolve(settings.base_dir).source
 
 
-def get_output_path(subdir: str, filename: str, output_root: Path | None = None) -> Path:
-    """Return output file path under output root, creating parent directories."""
+def get_dataset_output_path(rel_path: str, output_root: Path | None = None) -> Path:
+    """Return canonical dataset output path under output root, creating parent directories."""
     root = output_root if output_root is not None else get_output_root()
-    base_path = root / subdir
-    base_path.mkdir(parents=True, exist_ok=True)
-    return base_path / filename
+    target = root / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 def save_df_as_html_table(df: pd.DataFrame, output_path: Path | str) -> None:

@@ -14,7 +14,7 @@ from quant_data.config import get_settings
 from quant_data.providers import gsheets, http, krx, naver, yahoo
 from quant_data.publishing.notifier import send_telegram_message
 from quant_data.storage.dates import setup_date_range
-from quant_data.storage.io import get_output_path, save_df_as_tsv
+from quant_data.storage.io import get_dataset_output_path, save_df_as_tsv
 from quant_data.storage.tables import (
     check_nans_for_cli,
     post_process_price,
@@ -161,7 +161,7 @@ def collect_kr_prices() -> Path:
             etf_tickers.append(raw_tk)
     etf_tickers = sorted(etf_tickers)
 
-    output_path = get_output_path("KR/stocks/price/D", "raw.tsv")
+    output_path = get_dataset_output_path(settings.datasets.kr_daily_prices.path)
     try:
         prev_price = normalize_kr_price_columns(
             http.load_html_table(settings.site.fallback_urls.kr_daily_prices)
@@ -216,7 +216,7 @@ def collect_kr_recent_prices() -> Path:
     price_raw.columns = [f"A{ticker}" for ticker in etf_tickers]
     price_raw = price_raw.astype("float64")
 
-    output_path = get_output_path("KR/stocks/price/D", "raw-nv.tsv")
+    output_path = get_dataset_output_path(settings.datasets.kr_daily_recent_prices.path)
     save_df_as_tsv(price_raw, output_path)
     print("Successfully completed recent KR price data update.")
     return output_path
@@ -228,7 +228,7 @@ def collect_us_prices() -> Path:
     print(f"Start date: {day_start}")
 
     etf_tickers = gsheets.fetch_sheet_tickers(settings.sources.ticker_sheets.us_prices)
-    output_path = get_output_path("US/stocks/price/D", "raw.tsv")
+    output_path = get_dataset_output_path(settings.datasets.us_daily_prices.path)
     try:
         prev_price = http.load_html_table(settings.site.fallback_urls.us_daily_prices)
         price_raw_df, download_warning = fetch_prices_batch(
