@@ -40,10 +40,10 @@ def _make_resolved_paths(source_dir, output_dir=None):
     out = output_dir if output_dir is not None else source_dir / "_public"
     return ResolvedPaths(
         templates=source_dir / "templates",
-        data=source_dir / "data",
         source=source_dir,
         output=out,
-        output_subdir="dist",
+        v2_subdir="v2",
+        legacy_subdir="dist",
     )
 
 
@@ -235,8 +235,8 @@ def test_dashboard_analyzer_base_dates():
 
 def test_load_and_clean_dataset_preserves_tickers_with_nans(tmp_path):
     paths = _make_resolved_paths(tmp_path)
-    (tmp_path / "US/stocks/price/D").mkdir(parents=True)
-    (tmp_path / "KR/stocks/price/D").mkdir(parents=True)
+    (tmp_path / "equities/us/price/daily").mkdir(parents=True)
+    (tmp_path / "equities/kr/price/daily").mkdir(parents=True)
 
     dates = pd.date_range("2025-01-01", periods=250, freq="D")
     df_us_d = pd.DataFrame(
@@ -250,8 +250,8 @@ def test_load_and_clean_dataset_preserves_tickers_with_nans(tmp_path):
 
     df_kr_d = pd.DataFrame({"A069500": [1000.0 + i for i in range(250)]}, index=dates)
 
-    df_us_d.to_csv(tmp_path / "US/stocks/price/D/raw.tsv", sep="\t")
-    df_kr_d.to_csv(tmp_path / "KR/stocks/price/D/raw.tsv", sep="\t")
+    df_us_d.to_csv(tmp_path / "equities/us/price/daily/close.tsv", sep="\t")
+    df_kr_d.to_csv(tmp_path / "equities/kr/price/daily/close.tsv", sep="\t")
 
     (
         df_us_d_clean,
@@ -273,13 +273,13 @@ def test_load_and_clean_dataset_preserves_tickers_with_nans(tmp_path):
 
 
 def test_build_market_regime_data(tmp_path):
-    us_d_dir = tmp_path / "source/US/stocks/price/D"
+    us_d_dir = tmp_path / "source/equities/us/price/daily"
     us_d_dir.mkdir(parents=True)
     out_dir = tmp_path / "_public"
 
     dates = pd.date_range("2024-01-01", "2025-06-30", freq="D")
     df_raw = pd.DataFrame({"TIP": np.linspace(100.0, 110.0, len(dates))}, index=dates)
-    df_raw.to_csv(us_d_dir / "raw.tsv", sep="\t")
+    df_raw.to_csv(us_d_dir / "close.tsv", sep="\t")
 
     paths = _make_resolved_paths(tmp_path / "source", out_dir)
     payload = build_market_regime_data(paths)
@@ -289,7 +289,7 @@ def test_build_market_regime_data(tmp_path):
     assert payload["ema3"]["status"] == "Bullish"
     assert len(payload["raw"]["series"]) > 0
     assert len(payload["ema3"]["series"]) > 0
-    assert (out_dir / "dist/US/market-regime.json").exists()
+    assert (out_dir / "v2/dashboards/us/market-regime.json").exists()
 
 
 def test_compute_region_derived_tables():
@@ -298,8 +298,8 @@ def test_compute_region_derived_tables():
     tables = compute_region_derived_tables(df_raw, "US")
 
     assert len(tables) == 25
-    assert "US/stocks/price/D/ema3.html" in tables
-    assert "US/stocks/price/M/raw-eom.html" in tables
-    assert "US/stocks/signals/MACD/M/raw-eom-histogram.html" in tables
-    assert "US/stocks/signals/momentum/13612M/D/raw.html" in tables
-    assert "US/stocks/signals/momentum/13612M/D/ema3.html" in tables
+    assert "equities/us/price/daily/ema3.html" in tables
+    assert "equities/us/price/monthly/close-eom.html" in tables
+    assert "equities/us/signals/macd/monthly/close-eom-histogram.html" in tables
+    assert "equities/us/signals/momentum/13612m/daily/close.html" in tables
+    assert "equities/us/signals/momentum/13612m/daily/ema3.html" in tables

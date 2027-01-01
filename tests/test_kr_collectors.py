@@ -107,3 +107,30 @@ def test_merge_naver_and_yahoo_matches_markets_schema():
     assert merged.dtypes.to_dict() == {"환율|달러원": "float64", "원유|WTI": "float64"}
     assert merged.loc[pd.Timestamp("2026-11-05"), "원유|WTI"] == 90.53
     assert pd.isna(merged.loc[pd.Timestamp("2026-11-05"), "환율|달러원"])
+
+
+def test_collect_kr_monthly_macro_saves_monthly_when_quarterly_empty(tmp_path, monkeypatch):
+    class _FakeEcos:
+        def get_statistic_search(
+            self,
+            table_code,
+            cycle,
+            start_date,
+            end_date,
+            item_code1,
+            item_code2=None,
+        ):
+            if cycle == "Q":
+                return None
+            return pd.DataFrame({"시점": ["202610", "202611"], "값": [1.0, 2.0]})
+
+    monkeypatch.setattr(indicators, "_require_ecos_client", lambda: _FakeEcos())
+    monkeypatch.setattr("quant_data.storage.io.get_output_root", lambda: tmp_path)
+
+    out_m, out_q = indicators.collect_kr_monthly_macro()
+
+    assert out_m == tmp_path / "macro/kr/indicators/monthly/core.tsv"
+    assert out_m.exists()
+    assert out_q is None
+    df_m = pd.read_csv(out_m, sep="\t", index_col=0, header=0)
+    assert df_m.shape == (2, 23)

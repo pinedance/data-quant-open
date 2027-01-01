@@ -430,7 +430,7 @@ window.renderMarketRegimeChart = function(domId, seriesName, rawSeries) {
     {% if data.base_date %}
     <span>📅 <b>Base Date</b>: <strong style="color: #f1f5f9;">{{ data.base_date }}</strong></span>
     {% endif %}
-    <a href="dashboard.html" style="font-size: 0.8rem; color: #38bdf8;">← US Dashboard</a>
+    <a href="{{ us_dashboard_href | default('dashboard.html') }}" style="font-size: 0.8rem; color: #38bdf8;">← US Dashboard</a>
   </div>
 
   <!-- Summary Card -->
