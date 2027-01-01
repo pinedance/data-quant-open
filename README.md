@@ -13,9 +13,12 @@
 
 ## 📂 데이터 폴더 구조
 
-* `KR/`: 국내 ETF 종가 데이터 및 한국은행 ECOS 경제 지표 데이터
-* `US/`: 해외 ETF 종가 데이터 및 미국 경제 지표 데이터
-* `data/`: 공통 통계 및 메타 데이터 파일 (`misc.json` 등)
+도메인 우선 다축 계층(`<domain>/<region>/<subject>/<frequency>/<name>.<ext>`)으로 구성되어 있습니다.
+
+* `listings/`: 국내 상장 증권·ETF·ETN (`kr/securities.json`) 및 해외 ETF (`us/etf.json`) 목록
+* `equities/`: 국내·해외 ETF 일간 가격 데이터 (`kr/price/daily/{close,recent}.tsv`, `us/price/daily/close.tsv`)
+* `macro/`: 글로벌 시장·국내 금리/거시/수출·미국 환율 지표 (`global/markets/daily/close.tsv`, `kr/rates/daily/yields.tsv`, `kr/indicators/monthly/core.tsv`, `kr/exports/monthly/daily-avg.tsv`, `us/fx/daily/rates.tsv`)
+* `stats/`: 공통 시장 통계 (`market/trading-days.json`)
 
 ## ⚙️ 로컬 개발 환경 활용법
 
