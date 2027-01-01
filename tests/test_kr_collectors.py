@@ -2,8 +2,9 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from core.tIO import fetch_prices
-from scripts import get_kr_data_nv, get_kr_price_krx
+from quant_data.collectors import indicators, prices
+from quant_data.config import DailyMarketSpec
+from quant_data.providers import yahoo
 
 
 def test_normalize_prev_price_columns_strips_leading_a():
@@ -12,7 +13,7 @@ def test_normalize_prev_price_columns_strips_leading_a():
         index=pd.date_range("2026-11-09", periods=2),
     )
 
-    normalized = get_kr_price_krx.normalize_prev_price_columns(df)
+    normalized = prices.normalize_kr_price_columns(df)
 
     assert list(normalized.columns) == ["091170", "464470", "069500"]
     assert normalized["091170"].iloc[-1] == 101.0
@@ -20,19 +21,19 @@ def test_normalize_prev_price_columns_strips_leading_a():
 
 def test_normalize_prev_price_columns_handles_empty_df():
     empty = pd.DataFrame()
-
-    normalized = get_kr_price_krx.normalize_prev_price_columns(empty)
-
+    normalized = prices.normalize_kr_price_columns(empty)
     assert normalized.empty
 
 
 def test_fetch_prices_matches_normalized_kr_fallback():
     idx = pd.date_range("2026-11-09", periods=2)
     raw_prev = pd.DataFrame({"A091170": [14120.0, 14210.0]}, index=idx)
-    prev_price = get_kr_price_krx.normalize_prev_price_columns(raw_prev)
+    prev_price = prices.normalize_kr_price_columns(raw_prev)
 
-    with patch("core.tIO.get_ticker_data", side_effect=RuntimeError("network error")):
-        df, warning_msg = fetch_prices(["091170"], "2026-01-01", prev_price, src="krx")
+    with patch(
+        "quant_data.collectors.prices.fetch_price_series", side_effect=RuntimeError("network error")
+    ):
+        df, warning_msg = prices.fetch_prices_batch(["091170"], "2026-01-01", prev_price, "krx")
 
     assert list(df.columns) == ["091170"]
     assert df["091170"].tolist() == [14120.0, 14210.0]
@@ -44,13 +45,12 @@ def test_get_yahoo_price_df_formats_schema_and_deduplicates():
     idx = pd.to_datetime(["2026-11-04", "2026-11-05", "2026-11-05", "2026-11-06"])
     mock_raw = pd.DataFrame({"Close": [88.1234, 90.001, 90.526, 90.83]}, index=idx)
 
-    with patch.object(get_kr_data_nv, "download_with_retry", return_value=mock_raw) as mock_dl:
-        result = get_kr_data_nv.get_yahoo_priceDF("CL=F", years=1)
+    with patch.object(yahoo, "fetch_price_history", return_value=mock_raw) as mock_dl:
+        result = yahoo.fetch_daily_market_series("CL=F", years=1)
 
     mock_dl.assert_called_once()
-    call_args, call_kwargs = mock_dl.call_args
+    call_args, _call_kwargs = mock_dl.call_args
     assert call_args[0] == "CL=F"
-    assert call_kwargs["src"] == "yahoo"
     assert list(result.columns) == ["closePrice"]
     assert result.index.name == "localDate"
     assert list(result.index) == ["20261104", "20261105", "20261106"]
@@ -64,18 +64,23 @@ def test_fetch_indicator_df_dispatches_by_source():
     )
 
     with (
-        patch.object(get_kr_data_nv, "get_yahoo_priceDF", return_value=yahoo_df) as mock_yahoo,
-        patch.object(get_kr_data_nv, "get_priceDF", return_value=naver_df) as mock_naver,
+        patch.object(indicators.yahoo, "fetch_daily_market_series", return_value=yahoo_df) as m_yh,
+        patch.object(indicators.naver, "fetch_chart_series", return_value=naver_df) as m_nv,
     ):
-        res_yahoo = get_kr_data_nv.fetch_indicator_df(
-            {"name": "원유|WTI", "source": "yahoo", "ticker": "CL=F"}
+        res_yahoo = indicators.fetch_daily_market_indicator(
+            DailyMarketSpec(name="원유|WTI", provider="yahoo", ticker="CL=F")
         )
-        res_naver = get_kr_data_nv.fetch_indicator_df(
-            {"name": "환율|달러원", "url": "https://example.com", "keys": ["result", "priceInfos"]}
+        res_naver = indicators.fetch_daily_market_indicator(
+            DailyMarketSpec(
+                name="환율|달러원",
+                provider="naver",
+                url="https://example.com",
+                keys=("result", "priceInfos"),
+            )
         )
 
-    mock_yahoo.assert_called_once_with("CL=F")
-    mock_naver.assert_called_once_with("https://example.com", ["result", "priceInfos"])
+    m_yh.assert_called_once_with("CL=F")
+    m_nv.assert_called_once_with("https://example.com", ("result", "priceInfos"))
     assert res_yahoo.equals(yahoo_df)
     assert res_naver.equals(naver_df)
 
