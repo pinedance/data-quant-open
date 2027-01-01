@@ -121,8 +121,8 @@ constants:
       url: "https://m.stock.naver.com/front-api/chart/pricesByPeriod?category=metals&reutersCode=CMDT_GD&chartInfoType=marketindex&scriptChartType=areaYear"
       keys: ["result", "priceInfos"]
     - name: "원유|WTI"
-      url: "https://m.stock.naver.com/front-api/chart/pricesByPeriod?category=energy&reutersCode=CLcv1&chartInfoType=futures&scriptChartType=areaYear"
-      keys: ["result", "priceInfos"]
+      source: "yahoo"
+      ticker: "CL=F"
     - name: "주식|S&P500"
       url: "https://api.stock.naver.com/chart/foreign/index/.INX?periodType=month&range=12"
       keys: ["priceInfos"]

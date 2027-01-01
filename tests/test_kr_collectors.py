@@ -1,0 +1,104 @@
+from unittest.mock import patch
+
+import pandas as pd
+
+from core.tIO import fetch_prices
+from scripts import get_kr_data_nv, get_kr_price_krx
+
+
+def test_normalize_prev_price_columns_strips_leading_a():
+    df = pd.DataFrame(
+        {"A091170": [100.0, 101.0], "A464470": [200.0, 201.0], "069500": [300.0, 301.0]},
+        index=pd.date_range("2026-11-09", periods=2),
+    )
+
+    normalized = get_kr_price_krx.normalize_prev_price_columns(df)
+
+    assert list(normalized.columns) == ["091170", "464470", "069500"]
+    assert normalized["091170"].iloc[-1] == 101.0
+
+
+def test_normalize_prev_price_columns_handles_empty_df():
+    empty = pd.DataFrame()
+
+    normalized = get_kr_price_krx.normalize_prev_price_columns(empty)
+
+    assert normalized.empty
+
+
+def test_fetch_prices_matches_normalized_kr_fallback():
+    idx = pd.date_range("2026-11-09", periods=2)
+    raw_prev = pd.DataFrame({"A091170": [14120.0, 14210.0]}, index=idx)
+    prev_price = get_kr_price_krx.normalize_prev_price_columns(raw_prev)
+
+    with patch("core.tIO.get_ticker_data", side_effect=RuntimeError("network error")):
+        df, warning_msg = fetch_prices(["091170"], "2026-01-01", prev_price, src="krx")
+
+    assert list(df.columns) == ["091170"]
+    assert df["091170"].tolist() == [14120.0, 14210.0]
+    assert warning_msg is not None
+    assert "fallback 1" in warning_msg
+
+
+def test_get_yahoo_price_df_formats_schema_and_deduplicates():
+    idx = pd.to_datetime(["2026-11-04", "2026-11-05", "2026-11-05", "2026-11-06"])
+    mock_raw = pd.DataFrame({"Close": [88.1234, 90.001, 90.526, 90.83]}, index=idx)
+
+    with patch.object(get_kr_data_nv, "download_with_retry", return_value=mock_raw) as mock_dl:
+        result = get_kr_data_nv.get_yahoo_priceDF("CL=F", years=1)
+
+    mock_dl.assert_called_once()
+    call_args, call_kwargs = mock_dl.call_args
+    assert call_args[0] == "CL=F"
+    assert call_kwargs["src"] == "yahoo"
+    assert list(result.columns) == ["closePrice"]
+    assert result.index.name == "localDate"
+    assert list(result.index) == ["20261104", "20261105", "20261106"]
+    assert result["closePrice"].tolist() == [88.12, 90.53, 90.83]
+
+
+def test_fetch_indicator_df_dispatches_by_source():
+    yahoo_df = pd.DataFrame({"closePrice": [80.64]}, index=pd.Index(["20261231"], name="localDate"))
+    naver_df = pd.DataFrame(
+        {"closePrice": [1339.5]}, index=pd.Index(["20261231"], name="localDate")
+    )
+
+    with (
+        patch.object(get_kr_data_nv, "get_yahoo_priceDF", return_value=yahoo_df) as mock_yahoo,
+        patch.object(get_kr_data_nv, "get_priceDF", return_value=naver_df) as mock_naver,
+    ):
+        res_yahoo = get_kr_data_nv.fetch_indicator_df(
+            {"name": "원유|WTI", "source": "yahoo", "ticker": "CL=F"}
+        )
+        res_naver = get_kr_data_nv.fetch_indicator_df(
+            {"name": "환율|달러원", "url": "https://example.com", "keys": ["result", "priceInfos"]}
+        )
+
+    mock_yahoo.assert_called_once_with("CL=F")
+    mock_naver.assert_called_once_with("https://example.com", ["result", "priceInfos"])
+    assert res_yahoo.equals(yahoo_df)
+    assert res_naver.equals(naver_df)
+
+
+def test_merge_naver_and_yahoo_matches_markets_schema():
+    naver_df = pd.DataFrame(
+        {"closePrice": [1342.5, 1363.5]},
+        index=pd.Index(["20261104", "20261106"], name="localDate"),
+    )
+    yahoo_df = pd.DataFrame(
+        {"closePrice": [88.12, 90.53, 90.83]},
+        index=pd.Index(["20261104", "20261105", "20261106"], name="localDate"),
+    )
+
+    merged = pd.concat([naver_df, yahoo_df], axis=1)
+    merged.columns = ["환율|달러원", "원유|WTI"]
+    merged.index = pd.to_datetime(merged.index, format="%Y%m%d")
+    merged.index.name = "localDate"
+    merged = merged.sort_index().astype("float64")
+
+    assert merged.index.name == "localDate"
+    assert isinstance(merged.index, pd.DatetimeIndex)
+    assert list(merged.columns) == ["환율|달러원", "원유|WTI"]
+    assert merged.dtypes.to_dict() == {"환율|달러원": "float64", "원유|WTI": "float64"}
+    assert merged.loc[pd.Timestamp("2026-11-05"), "원유|WTI"] == 90.53
+    assert pd.isna(merged.loc[pd.Timestamp("2026-11-05"), "환율|달러원"])
